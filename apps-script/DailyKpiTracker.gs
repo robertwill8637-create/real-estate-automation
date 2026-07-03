@@ -1,232 +1,303 @@
 /**
- * Felix Investments — Daily KPI Tracker builder
- * ------------------------------------------------------------------
- * Adds a DAILY tracking tab for each marketing channel (PPL, SMS,
- * Bandit Signs) to the spreadsheet you already use. Each tab lets you
- * type one row per day, and it auto-rolls those daily numbers up into
- * WEEKLY and MONTHLY views side-by-side so you can watch the trend
- * from day -> week -> month.
+ * Felix Investments — Daily KPI Tracker + Monthly auto-pull
+ * ==================================================================
+ * Two functions. Run them in order from the Apps Script editor:
  *
- * It does NOT touch your existing tabs (Dashboard, PPL, SMS, Bandit
- * Signs, Benchmarks, etc.). It only adds new "— Daily" tabs, and it is
- * safe to re-run: re-running rebuilds those daily tabs from scratch.
+ *   1) buildDailyTrackers()   — adds a daily tracking tab for each
+ *      channel (PPL / SMS / Bandit Signs). Each daily tab mirrors that
+ *      channel's OWN metrics, one row per day, and auto-rolls the days
+ *      up into WEEKLY and MONTHLY views side-by-side so you can watch
+ *      the trend day -> week -> month. Your current July figures are
+ *      seeded in so nothing is lost.
+ *
+ *   2) wireMonthlyTabs()      — makes your existing PPL / SMS / Bandit
+ *      Signs MONTHLY tabs auto-pull from the daily tabs. Each month's
+ *      input cells become a live sum of that month's daily rows, so the
+ *      daily log becomes the single place you type numbers and the
+ *      monthly tabs + Dashboard fill themselves.
+ *      SAFETY: it first duplicates each monthly tab as "<name> —
+ *      backup (manual)" so you can always get your typed numbers back.
+ *
+ * Both are safe to re-run. buildDailyTrackers rebuilds the daily tabs
+ * from scratch; wireMonthlyTabs re-applies the same formulas (and skips
+ * the backup if one already exists).
+ *
+ * It does NOT touch Dashboard, Benchmarks, Software & Overhead, or your
+ * older "Daily sms KPI" / "Monthly Trend" tabs.
  *
  * HOW TO RUN (one time):
  *   1. Open your Felix_Marketing_KPI_Tracker sheet.
- *   2. Extensions  ->  Apps Script.
- *   3. Delete anything in the editor, paste this whole file, click Save.
- *   4. In the function dropdown pick  buildDailyTrackers  and press Run.
- *   5. Approve the one-time permission prompt (it only edits THIS sheet).
- *   6. Go back to the sheet — three new "— Daily" tabs are there.
+ *   2. Extensions -> Apps Script. Paste this whole file. Save.
+ *   3. Pick  buildDailyTrackers  in the dropdown, press Run, approve.
+ *   4. Then pick  wireMonthlyTabs , press Run.
+ *   5. Back in the sheet: three "— Daily" tabs, and the monthly tabs now
+ *      auto-fill from them.
  *
- * To change the date range the log covers, edit START_DATE / END_DATE
- * below and re-run.
+ * To change the date span the daily log covers, edit START_DATE /
+ * END_DATE below and re-run buildDailyTrackers (then wireMonthlyTabs).
  */
 
 // ---- Config -------------------------------------------------------
-var CHANNELS   = ['PPL', 'SMS', 'Bandit Signs'];   // one daily tab each
-var START_DATE = new Date(2026, 5, 1);             // Jun 1, 2026  (month is 0-based)
-var END_DATE   = new Date(2026, 11, 31);           // Dec 31, 2026
+var START_DATE = new Date(2026, 5, 1);    // Jun 1, 2026 (month is 0-based)
+var END_DATE   = new Date(2027, 5, 30);   // Jun 30, 2027 — covers every month row on the monthly tabs
+var FIRST_ROW  = 6;                        // data starts on row 6 in every block
 
-// Palette (matches the "blue = you type it in" convention of the sheet)
-var C_HEADER_BG = '#1f3864';
-var C_HEADER_FG = '#ffffff';
-var C_INPUT_BG  = '#e8f0fe';   // light blue = manual entry
-var C_TITLE_BG  = '#1f3864';
-var C_ROLLUP_BG = '#0b6b3a';   // green = auto-calculated rollups
+var C_HEADER_BG = '#1f3864', C_HEADER_FG = '#ffffff';
+var C_INPUT_BG  = '#e8f0fe';   // light blue = you type it
+var C_ROLL_BG   = '#eef7f0';   // faint green = auto rollup
+var C_AUTO_BG   = '#eef7f0';   // monthly cells that became auto-pulled
 
+// Per-channel definition. `inputs` are in the SAME order as the
+// channel's monthly tab, starting at monthly column C.
+var CHANNELS = [
+  {
+    key: 'PPL', monthlyTab: 'PPL', dailyTab: 'PPL — Daily',
+    subtitle: 'Paper / pay-per-lead. Type each day in the blue cells; weekly + monthly roll up to the right, and the PPL monthly tab pulls from here.',
+    monthFirstRow: 5, monthLastRow: 17,        // Jun 2026 .. Jun 2027
+    inputs: [
+      { key: 'spend',   label: 'Spend ($)',   fmt: '$#,##0', agg: 'sum' },
+      { key: 'leads',   label: 'Leads',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'appts',   label: 'Appts',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'ctrct',   label: 'Contracts',   fmt: '#,##0',  agg: 'sum' },
+      { key: 'deals',   label: 'Deals',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'rev',     label: 'Revenue ($)', fmt: '$#,##0', agg: 'sum' }
+    ],
+    derived: [
+      { label: 'Cost / Lead',  fmt: '$#,##0', f: function (m, r) { return dv(m.leads, r, m.spend, r, m.leads, r); } },
+      { label: 'Cost / Deal',  fmt: '$#,##0', f: function (m, r) { return dv(m.deals, r, m.spend, r, m.deals, r); } },
+      { label: 'Lead→Appt',    fmt: '0.0%',   f: function (m, r) { return dv(m.leads, r, m.appts, r, m.leads, r); } },
+      { label: 'Appt→Ctrct',   fmt: '0.0%',   f: function (m, r) { return dv(m.appts, r, m.ctrct, r, m.appts, r); } },
+      { label: 'Ctrct→Close',  fmt: '0.0%',   f: function (m, r) { return dv(m.ctrct, r, m.deals, r, m.ctrct, r); } },
+      { label: 'Lead→Deal',    fmt: '0.0%',   f: function (m, r) { return dv(m.leads, r, m.deals, r, m.leads, r); } },
+      { label: 'ROI',          fmt: '0.0"x"', f: function (m, r) { return dv(m.spend, r, m.rev,   r, m.spend, r); } }
+    ],
+    // seed = your existing figures typed on the monthly tab (Jul 2026)
+    seed: [{ date: new Date(2026, 6, 1), vals: [1400, 7, 1, 0, 0, 0] }]
+  },
+  {
+    key: 'SMS', monthlyTab: 'SMS', dailyTab: 'SMS — Daily',
+    subtitle: 'Launch Control SMS. Track cost per QUALIFIED lead. Type each day in blue; weekly + monthly roll up, and the SMS monthly tab pulls from here.',
+    monthFirstRow: 5, monthLastRow: 16,        // Jul 2026 .. Jun 2027
+    inputs: [
+      { key: 'spend',  label: 'Spend ($)',    fmt: '$#,##0', agg: 'sum' },
+      { key: 'texts',  label: 'Texts Sent',   fmt: '#,##0',  agg: 'sum' },
+      { key: 'resp',   label: 'Responses',    fmt: '#,##0',  agg: 'sum' },
+      { key: 'leads',  label: 'Qual. Leads',  fmt: '#,##0',  agg: 'sum' },
+      { key: 'appts',  label: 'Appts',        fmt: '#,##0',  agg: 'sum' },
+      { key: 'ctrct',  label: 'Contracts',    fmt: '#,##0',  agg: 'sum' },
+      { key: 'deals',  label: 'Deals',        fmt: '#,##0',  agg: 'sum' },
+      { key: 'rev',    label: 'Revenue ($)',  fmt: '$#,##0', agg: 'sum' }
+    ],
+    derived: [
+      { label: 'Cost / Lead', fmt: '$#,##0', f: function (m, r) { return dv(m.leads, r, m.spend, r, m.leads, r); } },
+      { label: 'Cost / Deal', fmt: '$#,##0', f: function (m, r) { return dv(m.deals, r, m.spend, r, m.deals, r); } },
+      { label: 'Resp Rate',   fmt: '0.0%',   f: function (m, r) { return dv(m.texts, r, m.resp,  r, m.texts, r); } },
+      { label: 'Resp→Lead',   fmt: '0.0%',   f: function (m, r) { return dv(m.resp,  r, m.leads, r, m.resp,  r); } },
+      { label: 'Lead→Deal',   fmt: '0.0%',   f: function (m, r) { return dv(m.leads, r, m.deals, r, m.leads, r); } },
+      { label: 'ROI',         fmt: '0.0"x"', f: function (m, r) { return dv(m.spend, r, m.rev,   r, m.spend, r); } }
+    ],
+    seed: [{ date: new Date(2026, 6, 1), vals: [800, 2341, 211, 1, 1, 0, 0, 0] }]
+  },
+  {
+    key: 'Bandit', monthlyTab: 'Bandit Signs', dailyTab: 'Bandit Signs — Daily',
+    subtitle: 'Physical bandit signs. Highest-intent calls. Type each day in blue; weekly + monthly roll up, and the Bandit monthly tab pulls from here.',
+    monthFirstRow: 5, monthLastRow: 16,        // Jul 2026 .. Jun 2027
+    inputs: [
+      { key: 'spend',  label: 'Spend ($)',   fmt: '$#,##0', agg: 'sum' },
+      { key: 'signs',  label: 'Signs Placed',fmt: '#,##0',  agg: 'sum' },  // daily flow; monthly tab labels it "Signs Out"
+      { key: 'calls',  label: 'Calls',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'leads',  label: 'Qual. Leads', fmt: '#,##0',  agg: 'sum' },
+      { key: 'appts',  label: 'Appts',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'ctrct',  label: 'Contracts',   fmt: '#,##0',  agg: 'sum' },
+      { key: 'deals',  label: 'Deals',       fmt: '#,##0',  agg: 'sum' },
+      { key: 'rev',    label: 'Revenue ($)', fmt: '$#,##0', agg: 'sum' }
+    ],
+    derived: [
+      { label: 'Cost / Lead', fmt: '$#,##0', f: function (m, r) { return dv(m.leads, r, m.spend, r, m.leads, r); } },
+      { label: 'Cost / Deal', fmt: '$#,##0', f: function (m, r) { return dv(m.deals, r, m.spend, r, m.deals, r); } },
+      { label: 'Calls / Sign',fmt: '0.00',   f: function (m, r) { return dv(m.signs, r, m.calls, r, m.signs, r); } },
+      { label: 'Call→Lead',   fmt: '0.0%',   f: function (m, r) { return dv(m.calls, r, m.leads, r, m.calls, r); } },
+      { label: 'Lead→Deal',   fmt: '0.0%',   f: function (m, r) { return dv(m.leads, r, m.deals, r, m.leads, r); } },
+      { label: 'ROI',         fmt: '0.0"x"', f: function (m, r) { return dv(m.spend, r, m.rev,   r, m.spend, r); } }
+    ],
+    seed: []
+  }
+];
+
+// ==================================================================
+// 1) DAILY TABS
+// ==================================================================
 function buildDailyTrackers() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  CHANNELS.forEach(function (name) { buildOneChannel(ss, name); });
-  ss.toast('Daily tracking tabs built: ' + CHANNELS.join(', '), 'Done', 5);
+  CHANNELS.forEach(function (ch) { buildDaily(ss, ch); });
+  ss.toast('Daily tabs built. Now run wireMonthlyTabs to connect them.', 'Step 1 done', 6);
 }
 
-function buildOneChannel(ss, channel) {
-  var tabName = channel + ' — Daily';
+function buildDaily(ss, ch) {
+  var old = ss.getSheetByName(ch.dailyTab);
+  if (old) ss.deleteSheet(old);
+  var sh = ss.insertSheet(ch.dailyTab);
 
-  // Idempotent: drop and recreate so re-running is safe.
-  var existing = ss.getSheetByName(tabName);
-  if (existing) ss.deleteSheet(existing);
-  var sh = ss.insertSheet(tabName);
-
-  // ---- Build the day / week / month buckets ----------------------
   var days   = eachDay(START_DATE, END_DATE);
-  var weeks  = eachWeekStart(START_DATE, END_DATE);   // Mondays
-  var months = eachMonthStart(START_DATE, END_DATE);  // 1st of month
+  var weeks  = eachWeekStart(START_DATE, END_DATE);
+  var months = eachMonthStart(START_DATE, END_DATE);
+  var LRd = FIRST_ROW + days.length - 1;
 
-  var firstRow = 6;                       // data starts here for every block
-  var LR  = firstRow + days.length   - 1; // last daily row
-  var LRw = firstRow + weeks.length  - 1; // last weekly row
-  var LRm = firstRow + months.length - 1; // last monthly row
+  var blockW = 1 + ch.inputs.length + ch.derived.length;
+  var wStart = blockW + 2;            // weekly block start column
+  var mStart = wStart + blockW + 1;   // monthly block start column
+  var maxCol = mStart + blockW - 1;
+  if (sh.getMaxColumns() < maxCol) sh.insertColumnsAfter(sh.getMaxColumns(), maxCol - sh.getMaxColumns());
 
-  // Make sure the sheet is wide enough (we use through column AL = 38).
-  var needCols = 38;
-  if (sh.getMaxColumns() < needCols) {
-    sh.insertColumnsAfter(sh.getMaxColumns(), needCols - sh.getMaxColumns());
-  }
+  // Title + subtitle
+  sh.getRange(1, 1, 1, blockW).merge().setValue(ch.monthlyTab + ' — Daily Tracker')
+    .setFontSize(13).setFontWeight('bold').setBackground(C_HEADER_BG).setFontColor(C_HEADER_FG);
+  sh.getRange(2, 1, 1, blockW).merge().setValue(ch.subtitle).setFontStyle('italic').setWrap(true);
 
-  // ---- Titles & instructions -------------------------------------
-  sh.getRange('A1:N1').merge()
-    .setValue(channel + ' — Daily Tracker')
-    .setFontSize(13).setFontWeight('bold')
-    .setBackground(C_TITLE_BG).setFontColor(C_HEADER_FG)
-    .setVerticalAlignment('middle');
-  sh.getRange('A2:N2').merge()
-    .setValue('Type one row per day in the blue cells (left). WEEKLY and MONTHLY totals auto-calculate to the right — that is where the trend shows.')
-    .setFontStyle('italic').setWrap(true);
+  // DAILY block (blank input cells) — capture its column letters as the sum source
+  var daily = writeBlock(sh, 1, 'DAILY LOG  ·  enter each day', 'Date', days, 'ddd  m/d/yyyy', ch,
+    function () { return ''; });              // inputs blank
+  // Blue = manual entry
+  sh.getRange(FIRST_ROW, 2, days.length, ch.inputs.length).setBackground(C_INPUT_BG);
 
-  // Weekly trend sparklines strip
+  // WEEKLY block — each input = SUMIFS over the daily rows in that week
+  var dDate = 'A';                            // daily date column
+  writeBlock(sh, wStart, 'WEEKLY ROLLUP  ·  auto', 'Week Of', weeks, 'm/d/yyyy', ch,
+    function (inp, i, r) {
+      var wk = colLetter(wStart) + r;
+      var src = daily.m[inp.key];
+      return '=SUMIFS(' + src + '$' + FIRST_ROW + ':' + src + '$' + LRd + ',' +
+             dDate + '$' + FIRST_ROW + ':' + dDate + '$' + LRd + ',">="&' + wk + ',' +
+             dDate + '$' + FIRST_ROW + ':' + dDate + '$' + LRd + ',"<="&' + wk + '+6)';
+    });
+  sh.getRange(FIRST_ROW, wStart, weeks.length, blockW).setBackground(C_ROLL_BG);
+
+  // MONTHLY block — each input = SUMIFS over the daily rows in that month
+  writeBlock(sh, mStart, 'MONTHLY ROLLUP  ·  auto', 'Month', months, 'mmm yyyy', ch,
+    function (inp, i, r) {
+      var mo = colLetter(mStart) + r;
+      var src = daily.m[inp.key];
+      return '=SUMIFS(' + src + '$' + FIRST_ROW + ':' + src + '$' + LRd + ',' +
+             dDate + '$' + FIRST_ROW + ':' + dDate + '$' + LRd + ',">="&' + mo + ',' +
+             dDate + '$' + FIRST_ROW + ':' + dDate + '$' + LRd + ',"<"&EDATE(' + mo + ',1))';
+    });
+  sh.getRange(FIRST_ROW, mStart, months.length, blockW).setBackground(C_ROLL_BG);
+
+  // Weekly-trend sparkline strip (row 3): Leads / Deals / Revenue
+  var wLeads = colLetter(wStart + 1 + indexOfKey(ch, 'leads'));
+  var wDeals = colLetter(wStart + 1 + indexOfKey(ch, 'deals'));
+  var wRev   = colLetter(wStart + 1 + indexOfKey(ch, 'rev'));
+  var LRw = FIRST_ROW + weeks.length - 1;
   sh.getRange('A3').setValue('Weekly trend →').setFontWeight('bold');
-  sh.getRange('B3').setValue('Leads');   sh.getRange('C3').setFormula('=SPARKLINE(R' + firstRow + ':R' + LRw + ')');
-  sh.getRange('D3').setValue('Deals');   sh.getRange('E3').setFormula('=SPARKLINE(U' + firstRow + ':U' + LRw + ')');
-  sh.getRange('F3').setValue('Revenue'); sh.getRange('G3').setFormula('=SPARKLINE(V' + firstRow + ':V' + LRw + ')');
+  sh.getRange('B3').setValue('Leads');   sh.getRange('C3').setFormula('=SPARKLINE(' + wLeads + FIRST_ROW + ':' + wLeads + LRw + ')');
+  sh.getRange('D3').setValue('Deals');   sh.getRange('E3').setFormula('=SPARKLINE(' + wDeals + FIRST_ROW + ':' + wDeals + LRw + ')');
+  sh.getRange('F3').setValue('Revenue'); sh.getRange('G3').setFormula('=SPARKLINE(' + wRev   + FIRST_ROW + ':' + wRev   + LRw + ')');
 
-  // ---- Section headers (row 4) -----------------------------------
-  sectionHeader(sh, 'A4:N4', 'DAILY LOG  ·  enter each day');
-  sectionHeader(sh, 'P4:Z4', 'WEEKLY ROLLUP  ·  auto');
-  sectionHeader(sh, 'AB4:AL4', 'MONTHLY ROLLUP  ·  auto');
-
-  // ---- Column headers (row 5) ------------------------------------
-  var dailyHead = ['Date', 'Spend ($)', 'Leads', 'Appts', 'Contracts', 'Deals',
-                   'Revenue ($)', 'Cost/Lead', 'Cost/Deal', 'Lead→Appt',
-                   'Appt→Ctrct', 'Ctrct→Close', 'Lead→Deal', 'ROI'];
-  var rollHead  = ['Week Of', 'Spend', 'Leads', 'Appts', 'Contracts', 'Deals',
-                   'Revenue', 'Cost/Lead', 'Cost/Deal', 'Lead→Deal', 'ROI'];
-  var monthHead = ['Month', 'Spend', 'Leads', 'Appts', 'Contracts', 'Deals',
-                   'Revenue', 'Cost/Lead', 'Cost/Deal', 'Lead→Deal', 'ROI'];
-  headerRow(sh, 'A5:N5', dailyHead);
-  headerRow(sh, 'P5:Z5', rollHead);
-  headerRow(sh, 'AB5:AL5', monthHead);
-
-  // ---- DAILY block -----------------------------------------------
-  var dailyVals = days.map(function (d, i) {
-    var r = firstRow + i;
-    return [
-      d, '', '', '', '', '', '',                               // A date, B-G inputs
-      '=IF(C' + r + '=0,"",B' + r + '/C' + r + ')',            // H Cost/Lead
-      '=IF(F' + r + '=0,"",B' + r + '/F' + r + ')',            // I Cost/Deal
-      '=IF(C' + r + '=0,"",D' + r + '/C' + r + ')',            // J Lead→Appt
-      '=IF(D' + r + '=0,"",E' + r + '/D' + r + ')',            // K Appt→Ctrct
-      '=IF(E' + r + '=0,"",F' + r + '/E' + r + ')',            // L Ctrct→Close
-      '=IF(C' + r + '=0,"",F' + r + '/C' + r + ')',            // M Lead→Deal
-      '=IF(B' + r + '=0,"",G' + r + '/B' + r + ')'             // N ROI
-    ];
+  // Seed your existing monthly figures into the daily log (single dated row) so nothing is lost
+  ch.seed.forEach(function (s) {
+    var idx = daysBetween(START_DATE, s.date);
+    if (idx < 0 || idx >= days.length) return;
+    var row = FIRST_ROW + idx;
+    sh.getRange(row, 2, 1, s.vals.length).setValues([s.vals]);
+    sh.getRange(row, 2).setNote('Migrated from your ' + ch.monthlyTab +
+      ' monthly tab as this month\'s starting figure. Spread it across real days, or replace it, as you log daily numbers.');
   });
-  sh.getRange(firstRow, 1, dailyVals.length, 14).setValues(dailyVals);
 
-  // ---- WEEKLY block (SUMIFS over the daily date column) ----------
-  var dCol = '$A$' + firstRow + ':$A$' + LR;
-  var weeklyVals = weeks.map(function (w, i) {
-    var r = firstRow + i;
-    return [
-      w,
-      sumifsWeek('B', dCol, LR, r), sumifsWeek('C', dCol, LR, r),
-      sumifsWeek('D', dCol, LR, r), sumifsWeek('E', dCol, LR, r),
-      sumifsWeek('F', dCol, LR, r), sumifsWeek('G', dCol, LR, r),
-      '=IF(R' + r + '=0,"",Q' + r + '/R' + r + ')',            // W Cost/Lead
-      '=IF(U' + r + '=0,"",Q' + r + '/U' + r + ')',            // X Cost/Deal
-      '=IF(R' + r + '=0,"",U' + r + '/R' + r + ')',            // Y Lead→Deal
-      '=IF(Q' + r + '=0,"",V' + r + '/Q' + r + ')'             // Z ROI
-    ];
+  sh.setFrozenRows(FIRST_ROW - 1);
+  sh.setColumnWidth(1, 105);
+  sh.setColumnWidth(blockW + 1, 22);          // spacer before weekly
+  sh.setColumnWidth(wStart + blockW, 22);     // spacer before monthly
+}
+
+// Writes one block (Date col + inputs + derived) starting at startCol.
+// inputCellFn(inp, i, rowNumber) returns the value/formula for each input cell.
+// Returns { m: {key->columnLetter}, startCol }.
+function writeBlock(sh, startCol, title, dateHdr, dates, dateFmt, ch, inputCellFn) {
+  var nIn = ch.inputs.length, nDer = ch.derived.length, totalCols = 1 + nIn + nDer;
+
+  sh.getRange(4, startCol, 1, totalCols).merge().setValue(title)
+    .setFontWeight('bold').setBackground(C_HEADER_BG).setFontColor(C_HEADER_FG);
+
+  var header = [dateHdr];
+  ch.inputs.forEach(function (i) { header.push(i.label); });
+  ch.derived.forEach(function (d) { header.push(d.label); });
+  sh.getRange(5, startCol, 1, totalCols).setValues([header])
+    .setFontWeight('bold').setBackground('#d9e1f2').setWrap(true).setHorizontalAlignment('center');
+
+  // column-letter map for THIS block's inputs (used by derived formulas)
+  var m = {};
+  ch.inputs.forEach(function (inp, i) { m[inp.key] = colLetter(startCol + 1 + i); });
+
+  var data = dates.map(function (d, k) {
+    var r = FIRST_ROW + k;
+    var row = [d];
+    ch.inputs.forEach(function (inp, i) { row.push(inputCellFn(inp, i, r)); });
+    ch.derived.forEach(function (der) { row.push(der.f(m, r)); });
+    return row;
   });
-  sh.getRange(firstRow, 16, weeklyVals.length, 11).setValues(weeklyVals); // col P = 16
+  sh.getRange(FIRST_ROW, startCol, data.length, totalCols).setValues(data);
 
-  // ---- MONTHLY block (SUMIFS: >= month start, < next month) ------
-  var monthlyVals = months.map(function (m, i) {
-    var r = firstRow + i;
-    return [
-      m,
-      sumifsMonth('B', dCol, LR, r), sumifsMonth('C', dCol, LR, r),
-      sumifsMonth('D', dCol, LR, r), sumifsMonth('E', dCol, LR, r),
-      sumifsMonth('F', dCol, LR, r), sumifsMonth('G', dCol, LR, r),
-      '=IF(AD' + r + '=0,"",AC' + r + '/AD' + r + ')',         // AI Cost/Lead
-      '=IF(AG' + r + '=0,"",AC' + r + '/AG' + r + ')',         // AJ Cost/Deal
-      '=IF(AD' + r + '=0,"",AG' + r + '/AD' + r + ')',         // AK Lead→Deal
-      '=IF(AC' + r + '=0,"",AH' + r + '/AC' + r + ')'          // AL ROI
-    ];
+  // number formats
+  sh.getRange(FIRST_ROW, startCol, dates.length, 1).setNumberFormat(dateFmt);
+  ch.inputs.forEach(function (inp, i) {
+    sh.getRange(FIRST_ROW, startCol + 1 + i, dates.length, 1).setNumberFormat(inp.fmt);
   });
-  sh.getRange(firstRow, 28, monthlyVals.length, 11).setValues(monthlyVals); // col AB = 28
-
-  // ---- Formatting -------------------------------------------------
-  // Dates
-  sh.getRange(firstRow, 1, days.length, 1).setNumberFormat('ddd  m/d');       // A
-  sh.getRange(firstRow, 16, weeks.length, 1).setNumberFormat('m/d/yyyy');     // P
-  sh.getRange(firstRow, 28, months.length, 1).setNumberFormat('mmm yyyy');    // AB
-
-  // Currency columns
-  fmt(sh, ['H', 'I'], firstRow, LR, '$#,##0');                 // daily cost/lead, cost/deal
-  fmt(sh, ['B', 'G'], firstRow, LR, '$#,##0');                 // daily spend, revenue
-  fmt(sh, ['Q', 'V', 'W', 'X'], firstRow, LRw, '$#,##0');      // weekly
-  fmt(sh, ['AC', 'AH', 'AI', 'AJ'], firstRow, LRm, '$#,##0');  // monthly
-
-  // Percent (conversion) columns
-  fmt(sh, ['J', 'K', 'L', 'M'], firstRow, LR, '0.0%');         // daily
-  fmt(sh, ['Y'], firstRow, LRw, '0.0%');                       // weekly Lead→Deal
-  fmt(sh, ['AK'], firstRow, LRm, '0.0%');                      // monthly Lead→Deal
-
-  // ROI as "3.8x"
-  fmt(sh, ['N'], firstRow, LR, '0.0"x"');
-  fmt(sh, ['Z'], firstRow, LRw, '0.0"x"');
-  fmt(sh, ['AL'], firstRow, LRm, '0.0"x"');
-
-  // Blue = manual entry (Spend..Revenue on the daily block)
-  sh.getRange(firstRow, 2, days.length, 6).setBackground(C_INPUT_BG);
-
-  // Cosmetics
-  sh.setFrozenRows(5);
-  sh.setColumnWidth(1, 95);
-  sh.setColumnWidth(15, 24);   // O spacer
-  sh.setColumnWidth(27, 24);   // AA spacer
-  sh.getRange('A1:AL' + LR).setVerticalAlignment('middle');
-  sh.getRange(firstRow, 16, weeks.length, 11).setBackground('#f1f8f4');   // faint green tint on rollups
-  sh.getRange(firstRow, 28, months.length, 11).setBackground('#f1f8f4');
-  if (sh.getMaxColumns() > needCols) sh.hideColumns(needCols + 1, sh.getMaxColumns() - needCols);
+  ch.derived.forEach(function (der, i) {
+    sh.getRange(FIRST_ROW, startCol + 1 + nIn + i, dates.length, 1).setNumberFormat(der.fmt);
+  });
+  return { m: m, startCol: startCol };
 }
 
-// ---- helpers ------------------------------------------------------
-function sectionHeader(sh, a1, text) {
-  sh.getRange(a1).merge().setValue(text)
-    .setFontWeight('bold').setBackground(C_HEADER_BG).setFontColor(C_HEADER_FG)
-    .setHorizontalAlignment('left');
+// ==================================================================
+// 2) WIRE MONTHLY TABS -> DAILY
+// ==================================================================
+function wireMonthlyTabs() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var days = eachDay(START_DATE, END_DATE);
+  var LRd = FIRST_ROW + days.length - 1;
+
+  CHANNELS.forEach(function (ch) {
+    var mt = ss.getSheetByName(ch.monthlyTab);
+    if (!mt) { ss.toast('Monthly tab not found: ' + ch.monthlyTab, 'Skipped', 5); return; }
+    if (!ss.getSheetByName(ch.dailyTab)) { ss.toast('Run buildDailyTrackers first (' + ch.dailyTab + ' missing).', 'Stop', 6); return; }
+
+    // One-time backup of the ORIGINAL manual tab
+    var backupName = ch.monthlyTab + ' — backup (manual)';
+    if (!ss.getSheetByName(backupName)) {
+      mt.copyTo(ss).setName(backupName);
+    }
+
+    // Replace each month row's input cells with a SUMIFS pull from the daily tab.
+    for (var r = ch.monthFirstRow; r <= ch.monthLastRow; r++) {
+      ch.inputs.forEach(function (inp, i) {
+        var monthlyCol = colLetter(3 + i);          // monthly inputs start at column C
+        var dailyCol   = colLetter(2 + i);          // daily inputs start at column B
+        var dRange = "'" + ch.dailyTab + "'!$" + dailyCol + '$' + FIRST_ROW + ':$' + dailyCol + '$' + LRd;
+        var dDate  = "'" + ch.dailyTab + "'!$A$" + FIRST_ROW + ':$A$' + LRd;
+        var mStart = 'DATEVALUE("1 "&$B' + r + ')';  // "Jul 2026" -> a real date
+        var formula = '=SUMIFS(' + dRange + ',' + dDate + ',">="&' + mStart + ',' +
+                      dDate + ',"<"&EDATE(' + mStart + ',1))';
+        mt.getRange(monthlyCol + r).setFormula(formula).setBackground(C_AUTO_BG);
+      });
+    }
+    mt.getRange('B2').setNote('Spend + activity now auto-sum from the "' + ch.dailyTab +
+      '" tab. Enter numbers there, not here. Your original typed version is saved as "' + backupName + '".');
+  });
+
+  ss.toast('Monthly tabs now auto-pull from the daily tabs. Originals saved as "— backup (manual)".', 'Step 2 done', 7);
 }
 
-function headerRow(sh, a1, values) {
-  var rng = sh.getRange(a1);
-  rng.setValues([values])
-     .setFontWeight('bold').setBackground('#d9e1f2')
-     .setWrap(true).setHorizontalAlignment('center');
+// ---- small helpers -----------------------------------------------
+// dv(denomCol,denomRow, numCol,numRow, denomCol2,denomRow2): "-" when denom is 0, else num/denom
+function dv(dC, dR, nC, nR, d2C, d2R) {
+  return '=IF(' + dC + dR + '=0,"-",' + nC + nR + '/' + d2C + d2R + ')';
 }
-
-function fmt(sh, cols, r1, r2, pattern) {
-  cols.forEach(function (c) { sh.getRange(c + r1 + ':' + c + r2).setNumberFormat(pattern); });
+function indexOfKey(ch, key) {
+  for (var i = 0; i < ch.inputs.length; i++) if (ch.inputs[i].key === key) return i;
+  return 0;
 }
-
-function sumifsWeek(sumCol, dCol, LR, r) {
-  return '=SUMIFS($' + sumCol + '$6:$' + sumCol + '$' + LR + ',' + dCol +
-         ',">="&P' + r + ',' + dCol + ',"<="&P' + r + '+6)';
-}
-
-function sumifsMonth(sumCol, dCol, LR, r) {
-  return '=SUMIFS($' + sumCol + '$6:$' + sumCol + '$' + LR + ',' + dCol +
-         ',">="&AB' + r + ',' + dCol + ',"<"&EDATE(AB' + r + ',1))';
-}
-
-function eachDay(start, end) {
-  var out = [], d = new Date(start);
-  while (d <= end) { out.push(new Date(d)); d.setDate(d.getDate() + 1); }
-  return out;
-}
-
-function eachWeekStart(start, end) {
-  var out = [], d = new Date(start);
-  var back = (d.getDay() + 6) % 7;           // shift to Monday on/before start
-  d.setDate(d.getDate() - back);
-  while (d <= end) { out.push(new Date(d)); d.setDate(d.getDate() + 7); }
-  return out;
-}
-
-function eachMonthStart(start, end) {
-  var out = [], d = new Date(start.getFullYear(), start.getMonth(), 1);
-  while (d <= end) { out.push(new Date(d)); d.setMonth(d.getMonth() + 1); }
-  return out;
-}
+function colLetter(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function daysBetween(a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); }
+function eachDay(start, end) { var o = [], d = new Date(start); while (d <= end) { o.push(new Date(d)); d.setDate(d.getDate() + 1); } return o; }
+function eachWeekStart(start, end) { var o = [], d = new Date(start); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); while (d <= end) { o.push(new Date(d)); d.setDate(d.getDate() + 7); } return o; }
+function eachMonthStart(start, end) { var o = [], d = new Date(start.getFullYear(), start.getMonth(), 1); while (d <= end) { o.push(new Date(d)); d.setMonth(d.getMonth() + 1); } return o; }

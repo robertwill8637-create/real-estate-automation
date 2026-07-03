@@ -1,56 +1,65 @@
-# Daily KPI Tracker — for the Felix Marketing KPI Tracker sheet
+# Daily KPI Tracker + Monthly auto-pull — for Felix_Marketing_KPI_Tracker
 
-`DailyKpiTracker.gs` adds **daily metric tracking** to the Google Sheet you
-already use (`Felix_Marketing_KPI_Tracker`). It does not create a new file and
-it does not change any of your existing tabs — it only adds three new tabs:
+`DailyKpiTracker.gs` adds **daily metric tracking** for each marketing channel
+to the Google Sheet you already use, and then wires your existing **monthly**
+tabs to fill themselves from that daily data. It does not create a new file.
 
-- **PPL — Daily**
-- **SMS — Daily**
-- **Bandit Signs — Daily**
+It touches only:
 
-Each daily tab is laid out in three side-by-side blocks so you can watch a
-metric move from one timeframe to the next:
+- **adds** `PPL — Daily`, `SMS — Daily`, `Bandit Signs — Daily`
+- **rewires** the input cells on your existing `PPL`, `SMS`, `Bandit Signs`
+  monthly tabs to auto-sum from the daily tabs (after backing each one up)
 
-| Block | What it is | How it's filled |
-|-------|------------|-----------------|
-| **DAILY LOG** (left) | One row per calendar day | You type the blue cells |
-| **WEEKLY ROLLUP** (middle) | Totals per week (Mon–Sun) | Auto (SUMIFS from the daily rows) |
-| **MONTHLY ROLLUP** (right) | Totals per month | Auto (SUMIFS from the daily rows) |
+It does **not** change Dashboard, Benchmarks, Software & Overhead, or your
+older `Daily sms KPI` / `Monthly Trend` tabs.
 
-Metrics match your existing monthly trackers: **Spend, Leads, Appts,
-Contracts, Deals, Revenue**, plus auto-calculated **Cost/Lead, Cost/Deal,
-conversion %s, and ROI**. A small weekly **sparkline strip** at the top shows
-the Leads / Deals / Revenue trend at a glance.
+## What you get
 
-You only ever type into the **blue** cells (Spend → Revenue) on the DAILY LOG.
-Everything else — the daily ratios and the entire weekly/monthly rollups —
-calculates itself.
+Each `— Daily` tab mirrors **that channel's own metrics** (they differ):
 
-## Install (one time, ~1 minute)
+| Channel | Metrics tracked daily |
+|---------|-----------------------|
+| PPL     | Spend, Leads, Appts, Contracts, Deals, Revenue |
+| SMS     | Spend, Texts Sent, Responses, Qual. Leads, Appts, Contracts, Deals, Revenue |
+| Bandit  | Spend, Signs Placed, Calls, Qual. Leads, Appts, Contracts, Deals, Revenue |
 
-1. Open the **Felix_Marketing_KPI_Tracker** sheet.
-2. **Extensions → Apps Script**.
-3. Delete whatever is in the editor, paste the full contents of
-   `DailyKpiTracker.gs`, and click **Save** (💾).
-4. In the function dropdown at the top, choose **`buildDailyTrackers`**, then
-   click **Run**.
-5. Google will ask for permission the first time — approve it. The script only
-   edits *this* spreadsheet.
-6. Switch back to the sheet. The three **— Daily** tabs are now there.
+Layout on each daily tab — three blocks side by side:
 
-## Re-running / changing the date range
+| DAILY LOG (left) | → | WEEKLY ROLLUP (middle) | → | MONTHLY ROLLUP (right) |
+|---|---|---|---|---|
+| one row per day, you type the **blue** cells | | auto totals per week (Mon–Sun) | | auto totals per month |
 
-- Re-running `buildDailyTrackers` is safe — it rebuilds the three daily tabs
-  from scratch (your typed numbers on those tabs would be replaced, so only
-  re-run when you want a fresh build, e.g. after changing the date range).
-- The log is pre-dated **Jun 1 2026 → Dec 31 2026**. To change it, edit
-  `START_DATE` / `END_DATE` at the top of the script and run again.
+Plus a weekly **sparkline strip** (Leads / Deals / Revenue) up top, and the
+same Cost/Lead, Cost/Deal, conversion %, and ROI columns your monthly tabs use.
 
-## Notes
+Once wired, **the daily log is the only place you type numbers.** The channel's
+monthly tab and the Dashboard aggregate up automatically.
 
-- Daily ROI and daily conversion rates are naturally noisy (spend one day,
-  revenue lands another) — the **weekly and monthly** columns are where the
-  real trend lives. That's why they sit right next to the daily entry.
-- The daily tabs are self-contained and don't alter your Dashboard math. If you
-  later want your existing monthly PPL/SMS/Bandit tabs to pull from these, you
-  can point them at the MONTHLY ROLLUP columns.
+## Install (two steps)
+
+1. Open **Felix_Marketing_KPI_Tracker** → **Extensions → Apps Script**.
+2. Delete what's in the editor, paste all of `DailyKpiTracker.gs`, **Save**.
+3. Pick **`buildDailyTrackers`** in the dropdown → **Run** → approve the prompt.
+   (Builds the three daily tabs and seeds your current July figures.)
+4. Pick **`wireMonthlyTabs`** → **Run**.
+   (Points the monthly tabs at the daily tabs. First run also saves each
+   monthly tab as `… — backup (manual)`.)
+
+## Safety & notes
+
+- **Your existing numbers are preserved.** Your typed July figures are copied
+  into the daily log (as a single dated starter row with a cell note), so after
+  wiring the monthly tabs re-derive the exact same totals. Each monthly tab is
+  also duplicated as `… — backup (manual)` before it's rewired — delete a wired
+  tab's formulas and paste the backup back to fully revert.
+- **Bandit "Signs Out":** the daily tab treats signs as *Signs Placed that day*
+  (a daily flow that sums up), feeding the monthly "Signs Out" column. If you'd
+  rather track the standing count of signs deployed, keep that column manual.
+- **Don't double-count the seed:** the July starter row holds this month's
+  numbers as one lump. As you start logging real per-day rows, spread that lump
+  across the days or clear it.
+- Re-running is safe: `buildDailyTrackers` rebuilds the daily tabs;
+  `wireMonthlyTabs` re-applies the formulas and won't overwrite an existing
+  backup.
+- Date span defaults to **Jun 2026 → Jun 2027** (covers every month row on the
+  monthly tabs). Change `START_DATE` / `END_DATE` at the top and re-run both.
