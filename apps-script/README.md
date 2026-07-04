@@ -44,6 +44,10 @@ monthly tab and the Dashboard aggregate up automatically.
 4. Pick **`wireMonthlyTabs`** → **Run**.
    (Points the monthly tabs at the daily tabs. First run also saves each
    monthly tab as `… — backup (manual)`.)
+5. *(optional)* Pick **`foldLegacyTabs`** → **Run**.
+   (Retires the older `Daily sms KPI` / `Monthly Trend` tabs, now that the
+   per-channel system replaces them. Renames each to `ARCHIVED — <name>`
+   and hides it — nothing is deleted, so unhide or delete anytime.)
 
 ## Safety & notes
 
@@ -63,3 +67,9 @@ monthly tab and the Dashboard aggregate up automatically.
   backup.
 - Date span defaults to **Jun 2026 → Jun 2027** (covers every month row on the
   monthly tabs). Change `START_DATE` / `END_DATE` at the top and re-run both.
+- **Legacy tabs:** `foldLegacyTabs` archives (not deletes) `Daily sms KPI` and
+  `Monthly Trend`. It deliberately does *not* copy their rows into `SMS — Daily`,
+  because the old tab's `New Leads` / `Convos` columns use different funnel
+  definitions than the SMS monthly tab's `Qual. Leads` / `Responses` (e.g. the
+  old log shows 5 "new leads" for early July while your reconciled monthly is 1
+  qualified lead). Your reconciled July total is already seeded on `SMS — Daily`.

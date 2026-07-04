@@ -18,6 +18,12 @@
  *      SAFETY: it first duplicates each monthly tab as "<name> —
  *      backup (manual)" so you can always get your typed numbers back.
  *
+ *   3) foldLegacyTabs()       — retires the older "Daily sms KPI" and
+ *      "Monthly Trend" tabs now that the per-channel daily/monthly
+ *      system replaces them. It does NOT delete them: it renames each
+ *      to "ARCHIVED — <name>" and hides it, so every number + note is
+ *      preserved and recoverable. Unhide (or delete) whenever you like.
+ *
  * Both are safe to re-run. buildDailyTrackers rebuilds the daily tabs
  * from scratch; wireMonthlyTabs re-applies the same formulas (and skips
  * the backup if one already exists).
@@ -285,6 +291,39 @@ function wireMonthlyTabs() {
   });
 
   ss.toast('Monthly tabs now auto-pull from the daily tabs. Originals saved as "— backup (manual)".', 'Step 2 done', 7);
+}
+
+// ==================================================================
+// 3) FOLD (ARCHIVE) THE LEGACY TABS INTO THE NEW SYSTEM
+// ==================================================================
+// The per-channel "— Daily" tabs + wired monthly tabs supersede the old
+// single "Daily sms KPI" log and its manual "Monthly Trend" rollup.
+// This archives them (rename + hide) without losing any data. It is NOT
+// a data migration: the old tab's funnel columns ("New Leads", "Convos")
+// use different definitions than the SMS monthly tab ("Qual. Leads",
+// "Responses"), so a row-by-row copy would misstate your funnel. Your
+// reconciled July figures already live on the SMS — Daily tab.
+var LEGACY_TABS = ['Daily sms KPI', 'Monthly Trend'];
+
+function foldLegacyTabs() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  // Move focus off any tab we're about to hide.
+  var safe = ss.getSheetByName('Dashboard') || ss.getSheets()[0];
+  if (safe) safe.activate();
+
+  var done = [];
+  LEGACY_TABS.forEach(function (name) {
+    var sh = ss.getSheetByName(name);
+    if (!sh) return;                                  // already gone
+    var archived = 'ARCHIVED — ' + name;
+    if (ss.getSheetByName(archived)) return;          // already folded
+    sh.setName(archived);
+    sh.getRange('A1').setNote('Superseded by the per-channel Daily tabs (SMS — Daily, etc.) and the wired monthly tabs. ' +
+      'Kept here, hidden, so nothing is lost. Safe to delete once you are happy with the new system.');
+    sh.hideSheet();
+    done.push(name);
+  });
+  ss.toast(done.length ? 'Archived + hidden: ' + done.join(', ') : 'Nothing to fold (already archived).', 'Fold done', 6);
 }
 
 // ---- small helpers -----------------------------------------------
