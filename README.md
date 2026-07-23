@@ -27,7 +27,7 @@ cp config.example.json config.json      # your buyer info + terms already filled
 | Field | Value |
 |-------|-------|
 | Buyer entity | Felix Investments LLC |
-| Phone / email | 405-570-3398 / robertwill8637@icloud.com |
+| Phone / email | 405-570-3398 / homes@felixinvestments.net |
 | Offer | 71% of list price |
 | Earnest money | $500 |
 | Closing | 25 days |

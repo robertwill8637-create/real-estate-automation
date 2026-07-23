@@ -86,7 +86,7 @@ def make_loi(prop, cfg, out_path):
 if __name__ == "__main__":
     cfg = {
         "entity": "Felix Investments LLC", "phone": "405-570-3398",
-        "email": "robertwill8637@icloud.com", "date": "July 23, 2026",
+        "email": "homes@felixinvestments.net", "date": "July 23, 2026",
         "emd": 500, "closing_days": 25, "inspection_days": 7, "expire_days": 2,
     }
     prop = {
