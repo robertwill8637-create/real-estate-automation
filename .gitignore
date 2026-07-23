@@ -9,6 +9,7 @@ output/review.html
 output/ranked.csv
 output/tracking.csv
 output/keeps.txt
+output/picks.csv
 
 # Your data exports (may contain agent PII)
 data/exports/*.csv

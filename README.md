@@ -43,26 +43,37 @@ library** — nothing to install. Gmail drafting is optional (see below).
 1. **Export** today's on-market list from Propwire and drop the CSV(s) into
    `data/exports/`. Multiple files are combined and deduped by address.
 
-2. **Rank + build the review board:**
+2. **Rank, build the board, and write the pick sheet:**
    ```bash
    python src/run.py all
    ```
-   Produces `output/ranked.csv` (all listings) and `output/review.html`.
+   Produces `output/ranked.csv`, `output/review.html`, and `output/picks.csv`.
 
-3. **Vet the houses.** Open `output/review.html` in a browser. Each card has the
-   numbers plus one-click **Zillow** and **Map / Street View** links. Click
-   **Keep** or **Pass** on each. When done, click **Copy Keeps** and paste the
-   addresses into `output/keeps.txt` (one per line).
+3. **Pick your houses on Zillow** — use *either* method (both feed step 4):
 
-4. **Generate LOIs for your keeps:**
+   **A) Pick sheet (go down a list).** Open `output/picks.csv` in Excel or Google
+   Sheets. Every row has a **Zillow link**. Click through them, and put `Y` in the
+   **OFFER?** column for the ones you want. Edit **YourOffer** if you want a price
+   other than the 71% default. Save. *(Re-running the pipeline keeps your marks.)*
+
+   **B) Review board (visual cards).** Open `output/review.html`, click **Keep**
+   or **Pass** on each card (adjust price with ±$5k), then **Copy Keeps** and
+   paste into `output/keeps.txt`.
+
+4. **Generate LOIs for your picks:**
    ```bash
    python src/run.py lois
    ```
-   Writes a PDF LOI per kept house into `output/lois/` and appends each offer to
-   `output/tracking.csv` with status `Draft`.
+   Reads your picks (from `picks.csv` and/or `keeps.txt`), pulls the agent email
+   and details it already has, writes a PDF LOI per house into `output/lois/`, and
+   logs each offer to `output/tracking.csv` with status `Draft`.
 
 5. **Email the agents.** Either attach each PDF manually, or use the Gmail
    drafting helper (below) to create review-ready drafts automatically.
+
+Why this works: **the system already holds the agent email, list price, and your
+71% offer for every house in the pull.** Zillow is just your eyes — the only thing
+that travels back from your review is *which addresses you picked*.
 
 ## Tracking
 
