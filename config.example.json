@@ -1,0 +1,22 @@
+{
+  "buyer": {
+    "entity": "Felix Investments LLC",
+    "phone": "405-570-3398",
+    "email": "robertwill8637@icloud.com"
+  },
+  "offer": {
+    "list_price_multiplier": 0.71,
+    "round_to": 500
+  },
+  "terms": {
+    "emd": 500,
+    "closing_days": 25,
+    "inspection_days": 7,
+    "expire_days": 2,
+    "financing": "cash"
+  },
+  "run": {
+    "daily_offer_target": 5,
+    "only_listing_status": "ACTIVE"
+  }
+}

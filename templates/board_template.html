@@ -1,0 +1,269 @@
+<title>Offer Review Board — OKC Metro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#ffffff; --panel-2:#f6f8fa; --ink:#141a22; --ink-2:#4a5a6a;
+    --line:#dde3ea; --line-2:#c8d2dc;
+    --accent:#0d6e6e; --accent-ink:#0a5555; --accent-wash:#e3f1f0;
+    --gold:#9a6a12; --gold-wash:#f6ecd6;
+    --keep:#1f7a43; --keep-wash:#e2f3e8; --pass:#b23b3b; --pass-wash:#f6e4e4;
+    --shadow:0 1px 2px rgba(20,26,34,.06),0 6px 20px rgba(20,26,34,.06);
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0d1117; --panel:#161c24; --panel-2:#1c232d; --ink:#e6ecf2; --ink-2:#9aa8b6;
+      --line:#28313c; --line-2:#38434f;
+      --accent:#39b6ac; --accent-ink:#5fcabf; --accent-wash:#14312f;
+      --gold:#d9ab52; --gold-wash:#2e2716;
+      --keep:#4cc27e; --keep-wash:#153026; --pass:#e07070; --pass-wash:#301a1a;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#eef1f4; --panel:#ffffff; --panel-2:#f6f8fa; --ink:#141a22; --ink-2:#4a5a6a;
+    --line:#dde3ea; --line-2:#c8d2dc; --accent:#0d6e6e; --accent-ink:#0a5555; --accent-wash:#e3f1f0;
+    --gold:#9a6a12; --gold-wash:#f6ecd6; --keep:#1f7a43; --keep-wash:#e2f3e8; --pass:#b23b3b; --pass-wash:#f6e4e4;
+    --shadow:0 1px 2px rgba(20,26,34,.06),0 6px 20px rgba(20,26,34,.06);
+  }
+  :root[data-theme="dark"]{
+    --bg:#0d1117; --panel:#161c24; --panel-2:#1c232d; --ink:#e6ecf2; --ink-2:#9aa8b6;
+    --line:#28313c; --line-2:#38434f; --accent:#39b6ac; --accent-ink:#5fcabf; --accent-wash:#14312f;
+    --gold:#d9ab52; --gold-wash:#2e2716; --keep:#4cc27e; --keep-wash:#153026; --pass:#e07070; --pass-wash:#301a1a;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.45;
+    font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px 80px}
+
+  header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(10px);border-bottom:1px solid var(--line);margin-bottom:24px}
+  .hd{max-width:1180px;margin:0 auto;padding:18px 20px 14px;display:flex;flex-direction:column;gap:14px}
+  .titlerow{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;letter-spacing:-.01em;font-weight:700}
+  h1 span{color:var(--ink-2);font-weight:500}
+  .sub{color:var(--ink-2);font-size:13px;margin-top:2px}
+
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:92px;box-shadow:var(--shadow)}
+  .stat b{display:block;font-family:var(--mono);font-size:20px;font-weight:600;letter-spacing:-.02em}
+  .stat small{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--ink-2);margin-top:2px}
+  .stat.keep b{color:var(--keep)} .stat.pass b{color:var(--pass)} .stat.left b{color:var(--accent-ink)}
+
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .seg{display:inline-flex;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:3px}
+  .seg button{border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;
+    padding:6px 13px;border-radius:6px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+  .actions{display:flex;gap:8px}
+  .btn{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:8px 14px;cursor:pointer;
+    border:1px solid var(--line-2);background:var(--panel);color:var(--ink)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn:focus-visible,.seg button:focus-visible,.card a:focus-visible,.kp button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;
+    box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;position:relative;transition:opacity .15s,border-color .15s}
+  .card[data-state="keep"]{border-color:var(--keep);box-shadow:0 0 0 1px var(--keep),var(--shadow)}
+  .card[data-state="pass"]{opacity:.5}
+  .toprow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .rank{display:flex;align-items:center;gap:8px}
+  .score{font-family:var(--mono);font-weight:600;font-size:13px;color:#fff;background:var(--accent);
+    border-radius:7px;padding:3px 8px;letter-spacing:-.02em}
+  .rk{font-size:12px;color:var(--ink-2);font-weight:600}
+  .pill{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 9px;border-radius:20px;border:1px solid transparent}
+  .pill.undecided{color:var(--ink-2);background:var(--panel-2);border-color:var(--line)}
+  .pill.keep{color:var(--keep);background:var(--keep-wash)}
+  .pill.pass{color:var(--pass);background:var(--pass-wash)}
+
+  .addr{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .loc{color:var(--ink-2);font-size:13px;margin-top:1px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--panel-2);
+    border:1px solid var(--line);color:var(--ink-2)}
+  .chip.hot{background:var(--gold-wash);border-color:transparent;color:var(--gold)}
+
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .m{background:var(--panel);padding:9px 10px}
+  .m small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-2)}
+  .m b{font-family:var(--mono);font-size:15px;font-weight:600;letter-spacing:-.02em}
+  .m.offer{background:var(--accent-wash)} .m.offer b{color:var(--accent-ink)}
+
+  .specs{font-size:12.5px;color:var(--ink-2);display:flex;gap:6px;flex-wrap:wrap}
+  .specs b{color:var(--ink);font-weight:600}
+  .agent{font-size:12.5px;color:var(--ink-2);border-top:1px dashed var(--line);padding-top:10px}
+  .agent b{color:var(--ink)}
+  .agent a{color:var(--accent-ink);text-decoration:none}
+
+  .links{display:flex;gap:8px}
+  .links a{flex:1;text-align:center;text-decoration:none;font-size:12.5px;font-weight:600;
+    border:1px solid var(--line-2);border-radius:8px;padding:8px;color:var(--ink);background:var(--panel-2)}
+  .links a.z{color:#0a5f8a}
+  @media (prefers-color-scheme:dark){.links a.z{color:#6cc4ee}}
+  :root[data-theme="dark"] .links a.z{color:#6cc4ee}
+  :root[data-theme="light"] .links a.z{color:#0a5f8a}
+
+  .kp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .kp button{font:inherit;font-size:14px;font-weight:700;border-radius:9px;padding:10px;cursor:pointer;border:1px solid var(--line-2);background:var(--panel)}
+  .kp button.keep{color:var(--keep)} .kp button.pass{color:var(--pass)}
+  .card[data-state="keep"] .kp button.keep{background:var(--keep);border-color:var(--keep);color:#fff}
+  .card[data-state="pass"] .kp button.pass{background:var(--pass);border-color:var(--pass);color:#fff}
+
+  .empty{text-align:center;color:var(--ink-2);padding:60px 20px;font-size:14px}
+  .foot{margin-top:26px;color:var(--ink-2);font-size:12px;text-align:center;line-height:1.6}
+  dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);max-width:560px;width:92vw;box-shadow:var(--shadow)}
+  dialog::backdrop{background:rgba(10,15,20,.5)}
+  .dlg{padding:20px}
+  .dlg h3{margin:0 0 10px} .dlg textarea{width:100%;height:200px;font-family:var(--mono);font-size:12px;
+    border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel-2);color:var(--ink);resize:vertical}
+  .dlg .row{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+</style>
+
+<header>
+  <div class="hd">
+    <div class="titlerow">
+      <div>
+        <h1>Offer Review Board <span>· OKC Metro · Jul 23</span></h1>
+        <div class="sub">Vet each house before the LOI goes out. Open the photos, then Keep or Pass. Only Keeps become offers. Decisions save on this device.</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="s-total">0</b><small>Candidates</small></div>
+        <div class="stat keep"><b id="s-keep">0</b><small>Keep</small></div>
+        <div class="stat pass"><b id="s-pass">0</b><small>Pass</small></div>
+        <div class="stat left"><b id="s-left">0</b><small>To review</small></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Filter">
+        <button data-f="all" aria-pressed="true">All</button>
+        <button data-f="undecided" aria-pressed="false">To review</button>
+        <button data-f="keep" aria-pressed="false">Keeps</button>
+        <button data-f="pass" aria-pressed="false">Passed</button>
+      </div>
+      <div class="actions">
+        <button class="btn" id="reset">Reset</button>
+        <button class="btn primary" id="export">Copy Keeps ▸</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>Nothing here yet in this view.</div>
+  <div class="foot">Ranked by motivation signals (days on market, list-vs-value spread, vacancy, absentee owner, equity).<br>
+    Suggested offer = 71% of list price. Estimated value is an automated AVM — always confirm condition in the photos.</div>
+</div>
+
+<dialog id="dlg"><div class="dlg">
+  <h3>Kept properties → send LOIs</h3>
+  <p class="sub" style="margin:0 0 10px">Copy this into your tracker or hand it back to me to generate the LOIs.</p>
+  <textarea id="dlg-txt" readonly></textarea>
+  <div class="row"><button class="btn" id="dlg-copy">Copy to clipboard</button><button class="btn primary" id="dlg-close">Done</button></div>
+</div></dialog>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const KEY = 'okc-offer-review-v1';
+let state = {};
+try{ state = JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ state = {}; }
+let filter = 'all';
+const money = n => n==null ? '—' : '$'+n.toLocaleString();
+const idOf = p => (p.addr+'|'+p.zip);
+
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+function card(p, rank){
+  const id = idOf(p);
+  const st = state[id] || 'undecided';
+  const el = document.createElement('article');
+  el.className = 'card'; el.dataset.state = st; el.dataset.id = id;
+  const chips = p.reasons.map(r=>{
+    const hot = /under value|on market|Vacant/.test(r);
+    return `<span class="chip${hot?' hot':''}">${r}</span>`;
+  }).join('');
+  const spread = p.spread==null ? '—' : (p.spread>0?'+':'')+p.spread+'%';
+  el.innerHTML = `
+    <div class="toprow">
+      <div class="rank"><span class="score">${p.score.toFixed(0)}</span><span class="rk">#${rank}</span></div>
+      <span class="pill ${st}" data-pill>${st==='undecided'?'To review':st}</span>
+    </div>
+    <div>
+      <div class="addr">${p.addr}</div>
+      <div class="loc">${p.city}, OK ${p.zip}</div>
+    </div>
+    <div class="chips">${chips}</div>
+    <div class="metrics">
+      <div class="m"><small>List</small><b>${money(p.lp)}</b></div>
+      <div class="m offer"><small>Offer 71%</small><b>${money(p.offer)}</b></div>
+      <div class="m"><small>Days</small><b>${p.dom==null?'—':p.dom}</b></div>
+      <div class="m"><small>vs Value</small><b>${spread}</b></div>
+    </div>
+    <div class="specs"><span><b>${p.beds||'?'}</b> bd</span><span><b>${p.baths||'?'}</b> ba</span>
+      <span><b>${p.sqft?p.sqft.toLocaleString():'?'}</b> sf</span><span>built <b>${p.yr||'?'}</b></span>
+      <span>est. val <b>${money(p.ev)}</b></span></div>
+    <div class="links">
+      <a class="z" href="${p.zillow}" target="_blank" rel="noopener">Zillow ↗</a>
+      <a href="${p.street}" target="_blank" rel="noopener">Map / Street View ↗</a>
+    </div>
+    <div class="agent"><b>${p.agent}</b> · <a href="mailto:${p.email}">${p.email}</a> · ${p.phone}</div>
+    <div class="kp">
+      <button class="keep" data-act="keep">✓ Keep</button>
+      <button class="pass" data-act="pass">✕ Pass</button>
+    </div>`;
+  el.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{
+    const act = b.dataset.act;
+    state[id] = (state[id]===act) ? 'undecided' : act;
+    save(); el.dataset.state = state[id];
+    const pill = el.querySelector('[data-pill]');
+    pill.className = 'pill '+state[id]; pill.textContent = state[id]==='undecided'?'To review':state[id];
+    tally(); if(filter!=='all') render();
+  }));
+  return el;
+}
+
+function render(){
+  const grid = document.getElementById('grid'); grid.innerHTML='';
+  let shown=0;
+  DATA.forEach((p,i)=>{
+    const st = state[idOf(p)] || 'undecided';
+    if(filter!=='all' && st!==filter) return;
+    grid.appendChild(card(p, i+1)); shown++;
+  });
+  document.getElementById('empty').hidden = shown>0;
+}
+function tally(){
+  let k=0,pa=0;
+  DATA.forEach(p=>{ const s=state[idOf(p)]; if(s==='keep')k++; else if(s==='pass')pa++; });
+  document.getElementById('s-total').textContent = DATA.length;
+  document.getElementById('s-keep').textContent = k;
+  document.getElementById('s-pass').textContent = pa;
+  document.getElementById('s-left').textContent = DATA.length-k-pa;
+}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+  filter=b.dataset.f;
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed', x===b));
+  render();
+}));
+document.getElementById('reset').addEventListener('click',()=>{
+  if(confirm('Clear all Keep/Pass decisions?')){ state={}; save(); tally(); render(); }
+});
+const dlg=document.getElementById('dlg');
+document.getElementById('export').addEventListener('click',()=>{
+  const keeps=DATA.filter(p=>state[idOf(p)]==='keep');
+  const txt = keeps.length? keeps.map((p,i)=>`${i+1}. ${p.addr}, ${p.city} ${p.zip} — Offer ${money(p.offer)} (list ${money(p.lp)}) — Agent: ${p.agent} <${p.email}>`).join('\n')
+    : 'No properties marked Keep yet.';
+  document.getElementById('dlg-txt').value = txt; dlg.showModal();
+});
+document.getElementById('dlg-close').addEventListener('click',()=>dlg.close());
+document.getElementById('dlg-copy').addEventListener('click',()=>{
+  const t=document.getElementById('dlg-txt'); t.select();
+  navigator.clipboard && navigator.clipboard.writeText(t.value);
+});
+tally(); render();
+</script>
