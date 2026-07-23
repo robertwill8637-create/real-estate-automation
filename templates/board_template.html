@@ -113,6 +113,17 @@
   .card[data-state="keep"] .kp button.keep{background:var(--keep);border-color:var(--keep);color:#fff}
   .card[data-state="pass"] .kp button.pass{background:var(--pass);border-color:var(--pass);color:#fff}
 
+  .adjust{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:7px 8px}
+  .adjust button{font:inherit;font-weight:700;font-size:13px;border:1px solid var(--line-2);
+    background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 6px;cursor:pointer;min-width:56px}
+  .adjust button:hover{border-color:var(--accent);color:var(--accent-ink)}
+  .adjval{text-align:center;line-height:1.15}
+  .adjval b{font-family:var(--mono);font-size:16px;color:var(--accent-ink);letter-spacing:-.02em}
+  .adjval small{display:block;font-size:10px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em;margin-top:1px}
+  .adjval.moved b{color:var(--gold)}
+  .adjval.moved small::before{content:"● adjusted · ";color:var(--gold)}
+
   .empty{text-align:center;color:var(--ink-2);padding:60px 20px;font-size:14px}
   .foot{margin-top:26px;color:var(--ink-2);font-size:12px;text-align:center;line-height:1.6}
   dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);max-width:560px;width:92vw;box-shadow:var(--shadow)}
@@ -170,13 +181,18 @@
 <script>
 const DATA = JSON.parse(document.getElementById('data').textContent);
 const KEY = 'okc-offer-review-v1';
-let state = {};
+const KEY_OFF = 'okc-offer-overrides-v1';
+const STEP = 5000;
+let state = {}, offers = {};
 try{ state = JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ state = {}; }
+try{ offers = JSON.parse(localStorage.getItem(KEY_OFF)) || {}; }catch(e){ offers = {}; }
 let filter = 'all';
 const money = n => n==null ? '—' : '$'+n.toLocaleString();
 const idOf = p => (p.addr+'|'+p.zip);
+const curOffer = p => { const v = offers[idOf(p)]; return v!=null ? v : p.offer; };
 
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+function saveOffers(){ try{ localStorage.setItem(KEY_OFF, JSON.stringify(offers)); }catch(e){} }
 
 function card(p, rank){
   const id = idOf(p);
@@ -188,6 +204,8 @@ function card(p, rank){
     return `<span class="chip${hot?' hot':''}">${r}</span>`;
   }).join('');
   const spread = p.spread==null ? '—' : (p.spread>0?'+':'')+p.spread+'%';
+  const cur = curOffer(p);
+  const moved = offers[id]!=null && offers[id]!==p.offer;
   el.innerHTML = `
     <div class="toprow">
       <div class="rank"><span class="score">${p.score.toFixed(0)}</span><span class="rk">#${rank}</span></div>
@@ -200,9 +218,17 @@ function card(p, rank){
     <div class="chips">${chips}</div>
     <div class="metrics">
       <div class="m"><small>List</small><b>${money(p.lp)}</b></div>
-      <div class="m offer"><small>Offer 71%</small><b>${money(p.offer)}</b></div>
+      <div class="m offer"><small>Offer</small><b class="offer-amt">${money(cur)}</b></div>
       <div class="m"><small>Days</small><b>${p.dom==null?'—':p.dom}</b></div>
       <div class="m"><small>vs Value</small><b>${spread}</b></div>
+    </div>
+    <div class="adjust">
+      <button data-adj="-1" aria-label="Lower offer 5000">− $5k</button>
+      <div class="adjval${moved?' moved':''}">
+        <b class="adjval-amt">${money(cur)}</b>
+        <small class="adjval-pct">${Math.round(cur/p.lp*100)}% of list</small>
+      </div>
+      <button data-adj="1" aria-label="Raise offer 5000">+ $5k</button>
     </div>
     <div class="specs"><span><b>${p.beds||'?'}</b> bd</span><span><b>${p.baths||'?'}</b> ba</span>
       <span><b>${p.sqft?p.sqft.toLocaleString():'?'}</b> sf</span><span>built <b>${p.yr||'?'}</b></span>
@@ -224,7 +250,21 @@ function card(p, rank){
     pill.className = 'pill '+state[id]; pill.textContent = state[id]==='undecided'?'To review':state[id];
     tally(); if(filter!=='all') render();
   }));
+  el.querySelectorAll('[data-adj]').forEach(b=>b.addEventListener('click',()=>{
+    const nv = Math.max(0, curOffer(p) + (+b.dataset.adj)*STEP);
+    if(nv===p.offer) delete offers[id]; else offers[id]=nv;
+    saveOffers(); updateAdj(el, p);
+  }));
   return el;
+}
+
+function updateAdj(el, p){
+  const id = idOf(p), c = curOffer(p);
+  const moved = offers[id]!=null && offers[id]!==p.offer;
+  el.querySelector('.offer-amt').textContent = money(c);
+  el.querySelector('.adjval-amt').textContent = money(c);
+  el.querySelector('.adjval-pct').textContent = Math.round(c/p.lp*100)+'% of list';
+  el.querySelector('.adjval').classList.toggle('moved', moved);
 }
 
 function render(){
@@ -251,12 +291,14 @@ document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',(
   render();
 }));
 document.getElementById('reset').addEventListener('click',()=>{
-  if(confirm('Clear all Keep/Pass decisions?')){ state={}; save(); tally(); render(); }
+  if(confirm('Clear all Keep/Pass decisions and price adjustments?')){
+    state={}; offers={}; save(); saveOffers(); tally(); render();
+  }
 });
 const dlg=document.getElementById('dlg');
 document.getElementById('export').addEventListener('click',()=>{
   const keeps=DATA.filter(p=>state[idOf(p)]==='keep');
-  const txt = keeps.length? keeps.map((p,i)=>`${i+1}. ${p.addr}, ${p.city} ${p.zip} — Offer ${money(p.offer)} (list ${money(p.lp)}) — Agent: ${p.agent} <${p.email}>`).join('\n')
+  const txt = keeps.length? keeps.map(p=>`${p.addr}, ${p.city} ${p.zip} | ${money(curOffer(p))} | ${p.agent} <${p.email}>`).join('\n')
     : 'No properties marked Keep yet.';
   document.getElementById('dlg-txt').value = txt; dlg.showModal();
 });

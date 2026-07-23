@@ -16,7 +16,7 @@ Flow:
   5. Attach each LOI to an email to the listing agent (see src/email_drafts.py),
      review, and send.
 """
-import os, sys, csv, datetime
+import os, re, sys, csv, datetime
 from rank import rank, load_config, ROOT, OUT
 from board import build_board
 from loi import make_loi
@@ -30,11 +30,26 @@ def _slug(p):
     return (p["addr"].replace(" ", "_").replace("/", "-") + "_" + p["zip"])
 
 
-def load_keeps():
+def parse_keeps():
+    """Read output/keeps.txt. Each line is an address, optionally followed by a
+    '| $offer |' override from the review board's price adjuster. Returns a list
+    of (ADDRESS_UPPER, override_offer_or_None)."""
     if not os.path.exists(KEEPS):
         return None
-    with open(KEEPS) as f:
-        return f.read().upper()
+    entries = []
+    for line in open(KEEPS):
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split("|")
+        addr = parts[0].strip().upper()
+        override = None
+        if len(parts) > 1:
+            digits = re.sub(r"[^\d]", "", parts[1])
+            if digits:
+                override = int(digits)
+        entries.append((addr, override))
+    return entries
 
 
 def buyer_cfg(cfg):
@@ -61,26 +76,34 @@ def append_tracking(rows):
 
 
 def generate_lois(props, cfg):
-    keeps = load_keeps()
+    keeps = parse_keeps()
     if keeps is None:
         raise SystemExit(
             "No output/keeps.txt found. Build the board first (python src/run.py board), "
             "vet the houses, then paste your approved addresses into output/keeps.txt."
         )
     os.makedirs(LOI_DIR, exist_ok=True)
-    chosen = [p for p in props if p["addr"].upper() in keeps]
-    if not chosen:
-        raise SystemExit("None of the ranked addresses matched output/keeps.txt.")
     bcfg = buyer_cfg(cfg)
     made = []
-    for p in chosen:
+    for p in props:
+        pa = p["addr"].upper()
+        match = next(((a, o) for (a, o) in keeps if pa in a), None)
+        if match is None:
+            continue
+        _, override = match
+        baseline = p["offer"]
+        if override:                       # price-adjuster value from the board
+            p["offer"] = override
         prop = {"address": p["addr"].title(), "city": p["city"], "state": p["state"],
                 "zip": p["zip"], "offer": p["offer"],
                 "agent_first": p["agent_first"], "agent_last": p["agent_last"]}
         out = os.path.join(LOI_DIR, _slug(p) + ".pdf")
         make_loi(prop, bcfg, out)
         made.append(p)
-        print(f"  LOI -> {os.path.basename(out)}  ({p['agent']} <{p['email']}>  ${p['offer']:,})")
+        flag = f"  (adjusted from ${baseline:,})" if p["offer"] != baseline else ""
+        print(f"  LOI -> {os.path.basename(out)}  ({p['agent']} <{p['email']}>  ${p['offer']:,}){flag}")
+    if not made:
+        raise SystemExit("None of the ranked addresses matched output/keeps.txt.")
     append_tracking(made)
     print(f"\nGenerated {len(made)} LOI(s) in output/lois/  |  logged to output/tracking.csv")
     return made
