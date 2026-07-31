@@ -1,0 +1,64 @@
+# County + source configuration.
+#
+# VERIFICATION STATUS: every URL below is a Phase 0 hypothesis until
+# docs/SOURCES.md marks it VERIFIED. Run `python scripts/verify_sources.py`
+# from a normal (non-datacenter) connection to verify and capture fixtures.
+# Adapters refuse to run against sources still marked `verified: false`
+# unless --allow-unverified is passed, so nothing silently crawls an
+# unconfirmed endpoint.
+
+user_agent: "FelixHomeBuyers-LeadWatcher/0.1 (+contact: robertwill8637@icloud.com)"
+
+# Seconds between requests to the same host (spec: 2-3s, single threaded).
+min_seconds_between_requests: 2.5
+
+# Rolling filed-date window in days (spec section 8).
+filed_date_window_days: 3
+
+# Per-county wall-clock budget; a county that exceeds it is skipped for the
+# rest of the run so the others still deliver (spec section 8).
+county_timeout_seconds: 600
+
+oscn:
+  base_url: "https://www.oscn.net"
+  search_path: "/dockets/Results.aspx"
+  detail_path: "/dockets/GetCaseInformation.aspx"
+  verified: false
+
+counties:
+  oklahoma:
+    oscn_db: "oklahoma"
+    assessor:
+      adapter: "oklahoma"
+      # Check the ArcGIS Hub FIRST (spec 4.2). If a parcel FeatureServer is
+      # published, put its layer query URL here and the adapter uses it
+      # instead of scraping AssessorWP5.
+      arcgis_hub: "https://ok-county-gis-hub-ok-co.hub.arcgis.com/"
+      arcgis_featureserver_query_url: null   # fill in during Phase 0
+      # Field names in the parcel layer -> our schema. Fill in during Phase 0.
+      arcgis_field_map:
+        owner_name: null
+        parcel_id: null
+        property_address: null
+        mailing_address: null
+        assessed_value: null
+        year_built: null
+      legacy_search_url: "https://docs.oklahomacounty.org/AssessorWP5/DefaultSearch.asp"
+      verified: false
+  cleveland:
+    oscn_db: "cleveland"
+    assessor:
+      adapter: "cleveland"
+      app_url: "https://property.spatialest.com/ok/cleveland/"
+      # Spatialest apps call a JSON search endpoint; capture it from the
+      # devtools network tab during Phase 0 and record it here.
+      json_search_url: null
+      verified: false
+  canadian:
+    oscn_db: "canadian"
+    assessor:
+      adapter: "canadian"
+      entry_url: "https://www.canadiancounty.org/919/Property-Search"
+      # Platform unknown until Phase 0; adapter is a stub that reports
+      # UNVERIFIED and returns no parcels rather than guessing.
+      verified: false

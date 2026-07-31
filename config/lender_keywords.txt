@@ -1,0 +1,59 @@
+# Plaintiff keyword list for classifying CJ filings as mortgage foreclosures.
+# One keyword per line. Matching is case-insensitive substring against the
+# normalized plaintiff name. Lines starting with # are comments.
+# Tune this weekly against the filter-decision log (see docs/SOURCES.md and
+# `python -m src.run --report-filters`).
+BANK
+MORTGAGE
+N.A.
+NATIONAL ASSOCIATION
+FEDERAL
+CREDIT UNION
+LOAN
+LENDING
+SERVICING
+TRUST
+TRUSTEE
+FREDDIE
+FANNIE
+HUD
+SECRETARY OF HOUSING
+VETERANS AFFAIRS
+MIDFIRST
+QUICKEN
+ROCKET
+NATIONSTAR
+MR. COOPER
+MR COOPER
+PENNYMAC
+SELENE
+SHELLPOINT
+CARRINGTON
+LAKEVIEW
+FREEDOM MORTGAGE
+NEWREZ
+CALIBER
+US BANK
+U.S. BANK
+WELLS FARGO
+JPMORGAN
+CHASE
+CITIMORTGAGE
+CITIBANK
+BANK OF AMERICA
+PNC
+TRUIST
+REGIONS
+BOKF
+MIDLAND
+DEUTSCHE
+HSBC
+WILMINGTON
+PHH
+OCWEN
+RUSHMORE
+SPECIALIZED LOAN
+PLANET HOME
+GUILD
+AMERIHOME
+TINKER
